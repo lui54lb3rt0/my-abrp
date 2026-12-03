@@ -252,7 +252,15 @@ if(typeof module!=='undefined')module.exports=Planner;
   $('soc').value=v;showSoc();store.set('soc',v);let msg='Battery '+v+'% read from car';
   const le=$('haLoc').value.trim();if(le){const t=await getJSON(u+'/api/states/'+encodeURIComponent(le),h);const at=t.attributes||{};if(isFinite(at.latitude)){$('from').value=at.latitude.toFixed(5)+','+at.longitude.toFixed(5);store.set('from',$('from').value);msg+=', start set to car location';}}
   return msg;}
- $('hasoc').addEventListener('click',async()=>{$('hasoc').disabled=true;try{say(await readHA());}catch(e){say(e.message==='Failed to fetch'?'Could not reach Home Assistant. Check the URL and that cors_allowed_origins includes '+location.origin:e.message,true);}$('hasoc').disabled=false;});
+ $('hasoc').addEventListener('click',async()=>{$('hasoc').disabled=true;try{say(await readHA());}catch(e){say(await haError(e),true);}$('hasoc').disabled=false;});
+ // work out why Home Assistant failed: unreachable, blocked by CORS, bad token or bad entity
+ async function haError(e){const u=$('haurl').value.trim().replace(/\/$/,''),m=e.message||'';
+  if(/^401 |\(401\)/.test(m))return 'Home Assistant refused the token (401). Paste the long-lived token again, without "Bearer".';
+  if(/^404 |\(404\)/.test(m))return 'Entity not found (404). Check the entity id, e.g. sensor.garage_volkswagen_id_3_battery_level.';
+  if(m!=='Failed to fetch')return m;
+  if(!/^https:\/\//.test(u))return 'The Home Assistant URL must start with https:// (an http or local address is blocked by the browser).';
+  try{await fetch(u+'/api/',{mode:'no-cors',cache:'no-store'});}catch(x){return 'No answer from '+u+'. Check the address in settings, and try on mobile data (your router may not loop your own address back from Wi-Fi).';}
+  return 'Home Assistant answered but blocked this page (CORS). In configuration.yaml, under the same http: section, the line must be exactly "- '+location.origin+'" (no slash at the end), then do a full restart.';}
  $('here').addEventListener('click',()=>{if(!navigator.geolocation)return say('Location not available',true);say('Getting your location…');navigator.geolocation.getCurrentPosition(p=>{$('from').value=p.coords.latitude.toFixed(5)+','+p.coords.longitude.toFixed(5);store.set('from',$('from').value);say('Start set to your location');},()=>say('Location permission refused',true));});
 
  const PCOL=['#0e9f8e','#d6302f','#7a3fe0','#e8890c','#1d5cff','#c2307a'];
