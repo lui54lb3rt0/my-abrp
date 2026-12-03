@@ -201,8 +201,8 @@ if(typeof module!=='undefined')module.exports=Planner;
  async function osmChargers(rt,s){const re=netRe(),pts=sample(rt.coords,2).map(c=>c[0].toFixed(4)+','+c[1].toFixed(4)).join(','),R=Math.round(s.detour*1000);
   const f=re?`(nwr.c["operator"~"${re}",i];nwr.c["brand"~"${re}",i];nwr.c["network"~"${re}",i];nwr.c["name"~"${re}",i];);`:'.c;';
   const q=`[out:json][timeout:90];nwr["amenity"="charging_station"](around:${R},${pts})->.c;${f}out center tags;`;
-  let r,last;for(const ep of['https://overpass-api.de/api/interpreter','https://overpass.private.coffee/api/interpreter','https://maps.mail.ru/osm/tools/overpass/api/interpreter','https://overpass.kumi.systems/api/interpreter']){try{const x=await getJSON(ep,{method:'POST',body:'data='+encodeURIComponent(q),headers:{'Content-Type':'application/x-www-form-urlencoded'}});if(!Array.isArray(x.elements)||(x.remark&&!x.elements.length))throw new Error(new URL(ep).host+': '+(x.remark||'no data'));r=x;break;}catch(e){last=e;}}
-  if(!r)throw last;
+  let r,errs=[];for(const ep of['https://overpass-api.de/api/interpreter','https://overpass.private.coffee/api/interpreter','https://maps.mail.ru/osm/tools/overpass/api/interpreter','https://overpass.kumi.systems/api/interpreter']){try{const x=await getJSON(ep,{method:'POST',body:'data='+encodeURIComponent(q),headers:{'Content-Type':'application/x-www-form-urlencoded'}});if(!Array.isArray(x.elements)||(x.remark&&!x.elements.length))throw new Error(new URL(ep).host+': '+(x.remark||'no data'));r=x;break;}catch(e){errs.push(e.message==='Failed to fetch'?new URL(ep).host+': no response (network/CORS)':e.message);}}
+  if(!r)throw new Error('Charger lookup failed on every server: '+errs.join(' | '));
   return r.elements.map(el=>{const t=el.tags||{},p=kwFromTags(t);return{lat:el.lat??el.center.lat,lng:el.lon??el.center.lon,name:t.name||t.brand||t.operator||'Charger',op:t.operator||t.network||t.brand||'',kw:p.kw,ccs:p.ccs,src:'OSM'};});}
 
  async function ocmChargers(rt,s){const key=$('ocm').value.trim();if(!key)return[];
