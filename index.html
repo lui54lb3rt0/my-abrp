@@ -1,0 +1,270 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>My ABRP</title>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Red+Hat+Display:wght@700;800&family=Red+Hat+Text:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+/* VOICE: calm trip tool, numbers first
+   IDEA: a route card from a rally roadbook — legs, stops, battery at each
+   PICTURE: the map with the route and numbered charge stops
+   COLOUR/TYPE: white ground, ink navy, electric blue accent, green for battery; Red Hat
+   LAYOUT: form, map, summary, leg-by-leg timeline */
+:root{color-scheme:light dark;--bg:light-dark(#f6f8fb,#0c1220);--card:light-dark(#fff,#141c2e);--ink:light-dark(#13202b,#e8eef7);--mut:light-dark(#5b6878,#97a3b6);--line:light-dark(#dfe5ee,#26304a);--acc:#1d5cff;--ok:#12a150;--warn:#d9480f}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 "Red Hat Text",system-ui,sans-serif;overflow-x:clip}
+h1,h2{font-family:"Red Hat Display",system-ui,sans-serif;line-height:1.05;margin:0}
+.wrap{max-width:1100px;margin:0 auto;padding:16px max(4vw,14px) 40px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<div class="wrap">
+<style>
+header{display:flex;align-items:baseline;gap:12px;flex-wrap:wrap;margin-bottom:14px}
+header h1{font-size:32px}header p{margin:0;color:var(--mut)}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:16px}
+.grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:12px}
+@media(max-width:600px){.grid{grid-template-columns:minmax(0,1fr)}}
+label{display:block;font-size:14px;font-weight:600;margin-bottom:4px}
+input,select{width:100%;font:16px "Red Hat Text",sans-serif;padding:10px 12px;border:1px solid var(--line);border-radius:10px;background:var(--bg);color:var(--ink);min-height:44px}
+input:focus,select:focus,button:focus-visible{outline:2px solid var(--acc);outline-offset:1px}
+.row{display:flex;gap:8px;align-items:center}
+button{font:600 16px "Red Hat Text",sans-serif;min-height:44px;padding:0 16px;border-radius:10px;border:1px solid var(--line);background:var(--card);color:var(--ink);cursor:pointer;white-space:nowrap}
+button.pri{background:var(--acc);border-color:var(--acc);color:#fff}
+button:disabled{opacity:.55;cursor:wait}
+.soc{display:flex;align-items:center;gap:12px}.soc input[type=range]{flex:1;padding:0;border:0;background:none}
+.soc b{font:800 28px "Red Hat Display";min-width:72px;text-align:right}
+details{margin-top:12px}summary{cursor:pointer;font-weight:600;min-height:32px}
+.set{display:grid;grid-template-columns:repeat(auto-fill,minmax(160px,1fr));gap:10px;margin-top:10px}
+.hint{font-size:13px;color:var(--mut);margin:4px 0 0}
+#status{margin:12px 0;min-height:24px;color:var(--mut)}#status.err{color:var(--warn)}
+</style>
+<header><h1>My ABRP</h1><p>Charging-stop planner for my ID.3: Atlante and Continente</p></header>
+<form id="f" class="card" autocomplete="off">
+ <div class="grid">
+  <div><label for="from">From</label><div class="row"><input id="from" placeholder="Matosinhos, or lat,lng"><button type="button" id="here" title="Use my location">📍</button></div></div>
+  <div><label for="to">To</label><input id="to" placeholder="Faro"></div>
+ </div>
+ <div style="margin-top:12px"><label for="soc">Battery now</label>
+  <div class="soc"><input type="range" id="soc" min="5" max="100" value="80"><b id="socv">80%</b><button type="button" id="hasoc">Read from car</button></div></div>
+ <details id="setd"><summary>Car, charging and data settings</summary>
+  <div class="set">
+   <div><label for="cap">Usable battery (kWh)</label><select id="cap"><option value="45">45 (Pure)</option><option value="58">58 (Pro)</option><option value="77" selected>77 (Pro S)</option><option value="79">79 (Pro S 2024+)</option></select></div>
+   <div><label for="carKW">Car max DC (kW)</label><input id="carKW" type="number" value="135"></div>
+   <div><label for="c90">Use at 90 km/h (kWh/100)</label><input id="c90" type="number" step="0.1" value="14.5"></div>
+   <div><label for="c120">Use at 120 km/h (kWh/100)</label><input id="c120" type="number" step="0.1" value="19.5"></div>
+   <div><label for="tempF">Weather</label><select id="tempF"><option value="1">Mild (15°C+)</option><option value="1.08">Cool (5–15°C)</option><option value="1.18">Cold (&lt;5°C)</option></select></div>
+   <div><label for="margin">Safety margin (%)</label><input id="margin" type="number" value="5"></div>
+   <div><label for="minArr">Arrive at chargers with (%)</label><input id="minArr" type="number" value="10"></div>
+   <div><label for="destMin">Arrive at destination with (%)</label><input id="destMin" type="number" value="15"></div>
+   <div><label for="maxCharge">Charge up to max (%)</label><input id="maxCharge" type="number" value="80"></div>
+   <div><label for="minKW">Min charger power (kW)</label><input id="minKW" type="number" value="50"></div>
+   <div><label for="detour">Max distance off route (km)</label><input id="detour" type="number" step="0.5" value="3"></div>
+   <div><label for="stopMin">Time lost per stop (min)</label><input id="stopMin" type="number" value="5"></div>
+  </div>
+  <div class="set">
+   <div style="grid-column:1/-1"><label for="nets">Networks (comma separated, empty = all)</label><input id="nets" value="atlante, continente"><p class="hint">Matched against the charger's operator, brand, network and name.</p></div>
+   <div style="grid-column:1/-1"><label for="ocm">Open Charge Map API key (optional, adds a second data source)</label><input id="ocm" placeholder="free key from openchargemap.org"></div>
+   <div><label for="haurl">Home Assistant URL</label><input id="haurl" placeholder="https://ha.example.com"></div>
+   <div><label for="hatok">HA long-lived token</label><input id="hatok" type="password"></div>
+   <div><label for="haSoc">Battery % entity</label><input id="haSoc" placeholder="sensor.id3_battery_level"></div>
+   <div><label for="haLoc">Car location entity (optional)</label><input id="haLoc" placeholder="device_tracker.id3"></div>
+  </div>
+  <p class="hint">Settings are saved in this browser only. Home Assistant needs this site's address in <code>http: cors_allowed_origins</code>.</p>
+ </details>
+ <div class="row" style="margin-top:14px"><button class="pri" id="go" type="submit" style="flex:1">Plan route</button></div>
+</form>
+<div id="status" role="status"></div>
+
+<style>
+#map{height:46vh;min-height:300px;border-radius:14px;border:1px solid var(--line);z-index:0}
+.pin{background:var(--acc);color:#fff;font:800 14px "Red Hat Display";width:28px;height:28px;border-radius:50%;display:grid;place-items:center;border:2px solid #fff;box-shadow:0 1px 4px #0006}
+.pin.e{background:#13202b}
+</style>
+<div id="map" hidden></div>
+
+<style>
+.sum{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin:14px 0}
+@media(max-width:600px){.sum{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.sum div{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:10px 12px}
+.sum b{display:block;font:800 clamp(22px,5vw,30px) "Red Hat Display";white-space:nowrap}.sum span{font-size:13px;color:var(--mut)}
+ol.tl{list-style:none;margin:0;padding:0}
+.tl li{position:relative;padding:0 0 16px 40px}
+.tl li::before{content:"";position:absolute;left:13px;top:28px;bottom:0;border-left:2px dashed var(--line)}
+.tl li:last-child::before{display:none}
+.tl .dot{position:absolute;left:0;top:0}
+.tl h2{font-size:18px;margin-top:3px}.tl p{margin:2px 0;color:var(--mut);font-size:15px}
+.tl .leg{font-size:14px;color:var(--mut);margin:6px 0 0}
+.bar{height:8px;border-radius:4px;background:var(--line);overflow:hidden;margin-top:6px;max-width:320px}.bar i{display:block;height:100%;background:var(--ok)}
+.chg{color:var(--ok);font-weight:600}
+a.gm{display:inline-flex;align-items:center;justify-content:center;min-height:44px;padding:0 16px;border-radius:10px;background:var(--ok);color:#fff;font-weight:600;text-decoration:none;margin:4px 0 16px}
+a.small{color:var(--acc);font-size:14px}
+</style>
+<section id="out" hidden>
+ <div class="sum" id="sum"></div>
+ <a class="gm" id="gm" target="_blank" rel="noopener">Open full route in Google Maps</a>
+ <div class="card"><ol class="tl" id="tl"></ol></div>
+ <p class="hint">Estimates use OpenStreetMap routing and a speed-based consumption model, without hills. Charger data from OpenStreetMap contributors<span id="ocmNote"></span>. Check the charger is working before you rely on it.</p>
+</section>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+<script id="planner">
+var Planner=(function(){
+ var R=6371;
+ function hav(a,b){var t=Math.PI/180,dLa=(b[0]-a[0])*t,dLo=(b[1]-a[1])*t;var s=Math.pow(Math.sin(dLa/2),2)+Math.cos(a[0]*t)*Math.cos(b[0]*t)*Math.pow(Math.sin(dLo/2),2);return 2*R*Math.asin(Math.sqrt(s));}
+ // kWh/100km at speed v (km/h)
+ function cons(v,s){var c=v<=90?s.c90*(0.78+0.22*v/90):s.c90+(s.c120-s.c90)*(v-90)/30;return c*s.tempF*(1+s.margin/100);}
+ // cumulative km, kWh and seconds along the route
+ function profile(route,s){var n=route.coords.length,km=[0],E=[0],T=[0];
+  for(var i=1;i<n;i++){var d=route.segD[i-1]/1000,t=route.segT[i-1],v=t>0?d/(t/3600):50;
+   km[i]=km[i-1]+d;T[i]=T[i-1]+t;E[i]=E[i-1]+d*cons(Math.min(v,140),s)/100;}
+  return {km:km,E:E,T:T};}
+ // ID.3-style DC curve, as a share of car max power
+ var CURVE=[[0,.85],[10,1],[30,.97],[40,.85],[50,.74],[60,.62],[70,.5],[80,.38],[90,.22],[100,.08]];
+ function carKW(soc,s){for(var i=1;i<CURVE.length;i++)if(soc<=CURVE[i][0]){var a=CURVE[i-1],b=CURVE[i];return s.carKW*(a[1]+(b[1]-a[1])*(soc-a[0])/(b[0]-a[0]));}return s.carKW*.08;}
+ // cumulative minutes from 0% at 0.5% steps for one charger power
+ function cumTable(kw,s){var t=[0];for(var k=1;k<=200;k++){var soc=(k-.5)/2,p=Math.max(1,Math.min(kw*.95,carKW(soc,s)));t[k]=t[k-1]+s.cap*.005/p*60;}return t;}
+ function minsBetween(tab,a,b){if(b<=a)return 0;function at(x){x=Math.max(0,Math.min(100,x))*2;var i=Math.floor(x),f=x-i;return i>=200?tab[200]:tab[i]+(tab[i+1]-tab[i])*f;}return at(b)-at(a);}
+ function attach(chargers,route,prof,s){var c=route.coords,out=[],dlim=s.detour/111+.01;
+  chargers.forEach(function(ch){var best=1e9,bi=0;for(var i=0;i<c.length;i++){if(Math.abs(c[i][0]-ch.lat)>dlim)continue;var d=hav(c[i],[ch.lat,ch.lng]);if(d<best){best=d;bi=i;}}
+   if(best<=s.detour){var dk=best*2*1.3;out.push(Object.assign({},ch,{idx:bi,off:best,km:prof.km[bi],E:prof.E[bi],T:prof.T[bi],dE:dk*cons(50,s)/100,dT:dk/40*3600}));}});
+  out.sort(function(a,b){return a.km-b.km;});return out;}
+ function addLabel(list,l){for(var i=0;i<list.length;i++){var o=list[i];if(o.t<=l.t&&o.soc>=l.soc-1e-9)return;}
+  for(i=list.length-1;i>=0;i--){if(l.t<=list[i].t&&l.soc>=list[i].soc)list.splice(i,1);}
+  list.push(l);if(list.length>10){list.sort(function(a,b){return a.t-b.t;});list.length=10;}}
+ function plan(prof,chs,startSoc,s){
+  var n=prof.km.length-1;
+  var nodes=[{type:'start',km:0,E:0,T:0,dE:0,dT:0}].concat(chs,[{type:'end',km:prof.km[n],E:prof.E[n],T:prof.T[n],dE:0,dT:0}]);
+  var N=nodes.length,labels=nodes.map(function(){return[];}),tabs={};
+  function tab(kw){return tabs[kw]||(tabs[kw]=cumTable(kw,s));}
+  function pct(e){return e/s.cap*100;}
+  labels[0].push({t:0,soc:startSoc,node:0,prev:null,drive:0,chg:0});
+  for(var i=0;i<N-1;i++){var A=nodes[i];
+   labels[i].forEach(function(L){var top=i===0?L.soc:Math.max(L.soc,s.maxCharge);
+    for(var j=i+1;j<N;j++){var B=nodes[j];
+     if(pct(B.E-A.E)>top)break;
+     var legE=(B.E-A.E)+A.dE/2+B.dE/2,legT=(B.T-A.T)+(A.dT+B.dT)/2,need=pct(legE),floor=j===N-1?s.destMin:s.minArr;
+     if(i===0){if(L.soc-need>=floor)addLabel(labels[j],{t:legT,soc:L.soc-need,node:j,prev:L,drive:legT,chg:0,c:null});continue;}
+     var targets=[Math.max(L.soc,floor+need)];if(s.maxCharge>targets[0])targets.push(s.maxCharge);
+     targets.forEach(function(tg){if(tg>top+1e-9||tg-need<floor-1e-9)return;
+      var m=minsBetween(tab(A.kw),L.soc,tg);
+      addLabel(labels[j],{t:L.t+m*60+s.stopMin*60+legT,soc:tg-need,node:j,prev:L,drive:L.drive+legT,chg:L.chg+m*60+s.stopMin*60,c:{from:L.soc,to:tg,min:m}});});
+    }});}
+  var best=null;labels[N-1].forEach(function(l){if(!best||l.t<best.t)best=l;});
+  if(!best){var gap=0,ga=null,gb=null;for(i=1;i<N;i++){var g=nodes[i].km-nodes[i-1].km;if(g>gap){gap=g;ga=nodes[i-1];gb=nodes[i];}}return {ok:false,gap:gap,ga:ga,gb:gb,count:chs.length};}
+  var seq=[];for(var l=best;l;l=l.prev)seq.unshift(l);
+  var steps=seq.map(function(l,k){var nx=seq[k+1];return {node:nodes[l.node],arrive:l.soc,charge:nx?nx.c:null,legKm:nx?nodes[nx.node].km-nodes[l.node].km:0,legT:nx?(nodes[nx.node].T-nodes[l.node].T):0};});
+  return {ok:true,total:best.t,drive:best.drive,charge:best.chg,arrive:best.soc,steps:steps,km:prof.km[n]};}
+ return {hav:hav,cons:cons,profile:profile,attach:attach,plan:plan,carKW:carKW};
+})();
+if(typeof module!=='undefined')module.exports=Planner;
+</script>
+<script>
+{
+ const $=id=>document.getElementById(id);
+ const FIELDS=['from','to','soc','cap','carKW','c90','c120','tempF','margin','minArr','destMin','maxCharge','minKW','detour','stopMin','nets','ocm','haurl','hatok','haSoc','haLoc'];
+ const store={get(k){try{return localStorage.getItem('mabrp.'+k);}catch(e){return null;}},set(k,v){try{localStorage.setItem('mabrp.'+k,v);}catch(e){}}};
+ FIELDS.forEach(k=>{const v=store.get(k);if(v!==null)$(k).value=v;$(k).addEventListener('change',()=>store.set(k,$(k).value));});
+ const showSoc=()=>{$('socv').textContent=$('soc').value+'%';};showSoc();$('soc').addEventListener('input',showSoc);
+ const esc=s=>String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+ const say=(t,err)=>{$('status').textContent=t;$('status').className=err?'err':'';};
+ const num=id=>parseFloat($(id).value);
+ const settings=()=>({cap:num('cap'),carKW:num('carKW'),c90:num('c90'),c120:num('c120'),tempF:num('tempF'),margin:num('margin')||0,minArr:num('minArr'),destMin:num('destMin'),maxCharge:Math.min(100,num('maxCharge')),minKW:num('minKW')||0,detour:num('detour'),stopMin:num('stopMin')||0});
+ async function getJSON(url,opt){const r=await fetch(url,opt);if(!r.ok)throw new Error(r.status+' from '+new URL(url).host);return r.json();}
+
+ async function geocode(q,label){q=q.trim();if(!q)throw new Error('Enter '+label);
+  const m=q.match(/^\s*(-?\d+(?:\.\d+)?)\s*,\s*(-?\d+(?:\.\d+)?)\s*$/);if(m)return{lat:+m[1],lng:+m[2],name:q};
+  const r=await getJSON('https://nominatim.openstreetmap.org/search?format=jsonv2&limit=1&countrycodes=pt,es&q='+encodeURIComponent(q));
+  if(!r.length)throw new Error('Could not find "'+q+'"');return{lat:+r[0].lat,lng:+r[0].lon,name:r[0].display_name.split(',').slice(0,2).join(',')};}
+
+ async function route(a,b){const r=await getJSON(`https://router.project-osrm.org/route/v1/driving/${a.lng},${a.lat};${b.lng},${b.lat}?overview=full&geometries=geojson&annotations=distance,duration`);
+  if(!r.routes||!r.routes.length)throw new Error('No road route found');const rt=r.routes[0];
+  return{coords:rt.geometry.coordinates.map(c=>[c[1],c[0]]),segD:rt.legs[0].annotation.distance,segT:rt.legs[0].annotation.duration};}
+
+ function netRe(){const w=$('nets').value.split(',').map(s=>s.trim()).filter(Boolean);return w.length?w.map(s=>s.replace(/[.*+?^${}()|[\]\\"]/g,'')).join('|'):'';}
+ function kwFromTags(t){let dc=0,any=0,ccs=false;
+  for(const k in t){if(/^socket:(type2_combo|ccs)/.test(k))ccs=true;
+   if(!/output|maxpower/.test(k))continue;
+   const nums=String(t[k]).match(/[\d.]+\s*(kw|w)?/gi)||[];
+   nums.forEach(x=>{let v=parseFloat(x);if(/\d\s*w$/i.test(x)&&!/kw/i.test(x)&&v>1000)v/=1000;if(!isFinite(v))return;any=Math.max(any,v);if(/type2_combo|ccs/.test(k))dc=Math.max(dc,v);});}
+  return{kw:dc||any||null,ccs:ccs||dc>0};}
+ function sample(coords,km){const out=[coords[0]];let acc=0;for(let i=1;i<coords.length;i++){acc+=Planner.hav(coords[i-1],coords[i]);if(acc>=km){out.push(coords[i]);acc=0;}}out.push(coords[coords.length-1]);return out;}
+
+ async function osmChargers(rt,s){const re=netRe(),pts=sample(rt.coords,2).map(c=>c[0].toFixed(4)+','+c[1].toFixed(4)).join(','),R=Math.round(s.detour*1000);
+  const f=re?`(nwr.c["operator"~"${re}",i];nwr.c["brand"~"${re}",i];nwr.c["network"~"${re}",i];nwr.c["name"~"${re}",i];);`:'.c;';
+  const q=`[out:json][timeout:90];nwr["amenity"="charging_station"](around:${R},${pts})->.c;${f}out center tags;`;
+  let r,last;for(const ep of['https://overpass-api.de/api/interpreter','https://overpass.kumi.systems/api/interpreter']){try{r=await getJSON(ep,{method:'POST',body:'data='+encodeURIComponent(q),headers:{'Content-Type':'application/x-www-form-urlencoded'}});break;}catch(e){last=e;}}
+  if(!r)throw last;
+  return r.elements.map(el=>{const t=el.tags||{},p=kwFromTags(t);return{lat:el.lat??el.center.lat,lng:el.lon??el.center.lon,name:t.name||t.brand||t.operator||'Charger',op:t.operator||t.network||t.brand||'',kw:p.kw,ccs:p.ccs,src:'OSM'};});}
+
+ async function ocmChargers(rt,s){const key=$('ocm').value.trim();if(!key)return[];
+  let la1=90,la2=-90,lo1=180,lo2=-180;rt.coords.forEach(c=>{la1=Math.min(la1,c[0]);la2=Math.max(la2,c[0]);lo1=Math.min(lo1,c[1]);lo2=Math.max(lo2,c[1]);});
+  const r=await getJSON(`https://api.openchargemap.io/v3/poi/?output=json&compact=true&verbose=false&maxresults=5000&key=${encodeURIComponent(key)}&boundingbox=(${la2+.05},${lo1-.05}),(${la1-.05},${lo2+.05})`);
+  const re=netRe()?new RegExp(netRe(),'i'):null;
+  return r.map(p=>{const a=p.AddressInfo||{},op=(p.OperatorInfo&&p.OperatorInfo.Title)||'',cs=p.Connections||[];let dc=0,any=0;cs.forEach(c=>{const k=c.PowerKW||0;any=Math.max(any,k);if(c.ConnectionTypeID===33||c.ConnectionTypeID===32)dc=Math.max(dc,k);});
+   return{lat:a.Latitude,lng:a.Longitude,name:a.Title||'Charger',op:op,kw:dc||any||null,ccs:dc>0,src:'OCM'};}).filter(c=>!re||re.test(c.op+' '+c.name));}
+
+ function dedupe(list){const out=[];list.forEach(c=>{const o=out.find(x=>Planner.hav([x.lat,x.lng],[c.lat,c.lng])<0.08);if(!o)out.push(c);else if((c.kw||0)>(o.kw||0)){o.kw=c.kw;o.ccs=o.ccs||c.ccs;}});return out;}
+
+ async function readHA(){const u=$('haurl').value.trim().replace(/\/$/,''),tok=$('hatok').value.trim(),e=$('haSoc').value.trim();
+  if(!u||!tok||!e){$('setd').open=true;throw new Error('Fill in Home Assistant URL, token and battery entity in settings');}
+  const h={headers:{Authorization:'Bearer '+tok}};const st=await getJSON(u+'/api/states/'+encodeURIComponent(e),h);
+  const v=Math.round(parseFloat(st.state));if(!isFinite(v))throw new Error('Battery entity state is "'+st.state+'"');
+  $('soc').value=v;showSoc();store.set('soc',v);let msg='Battery '+v+'% read from car';
+  const le=$('haLoc').value.trim();if(le){const t=await getJSON(u+'/api/states/'+encodeURIComponent(le),h);const at=t.attributes||{};if(isFinite(at.latitude)){$('from').value=at.latitude.toFixed(5)+','+at.longitude.toFixed(5);store.set('from',$('from').value);msg+=', start set to car location';}}
+  return msg;}
+ $('hasoc').addEventListener('click',async()=>{$('hasoc').disabled=true;try{say(await readHA());}catch(e){say(e.message==='Failed to fetch'?'Could not reach Home Assistant. Check the URL and that cors_allowed_origins includes '+location.origin:e.message,true);}$('hasoc').disabled=false;});
+ $('here').addEventListener('click',()=>{if(!navigator.geolocation)return say('Location not available',true);say('Getting your location…');navigator.geolocation.getCurrentPosition(p=>{$('from').value=p.coords.latitude.toFixed(5)+','+p.coords.longitude.toFixed(5);store.set('from',$('from').value);say('Start set to your location');},()=>say('Location permission refused',true));});
+
+ let map,layer;
+ function draw(rt,chs,res,a,b){$('map').hidden=false;
+  if(!map){map=L.map('map');L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:18,attribution:'© OpenStreetMap contributors'}).addTo(map);}
+  if(layer)layer.remove();layer=L.layerGroup().addTo(map);
+  const line=L.polyline(rt.coords,{color:'#1d5cff',weight:5,opacity:.85}).addTo(layer);
+  const used=new Set(res.ok?res.steps.map(s=>s.node):[]);
+  chs.forEach(c=>{if(!used.has(c))L.circleMarker([c.lat,c.lng],{radius:5,color:'#5b6878',fillOpacity:.6,weight:1}).bindTooltip(esc(c.name)+' · '+(c.kw?Math.round(c.kw)+' kW':'? kW')).addTo(layer);});
+  const pin=(ll,txt,cls)=>L.marker(ll,{icon:L.divIcon({className:'',html:`<div class="pin ${cls||''}">${txt}</div>`,iconSize:[28,28],iconAnchor:[14,14]})}).addTo(layer);
+  pin([a.lat,a.lng],'A','e');pin([b.lat,b.lng],'B','e');
+  if(res.ok){let k=0;res.steps.forEach(s=>{if(s.node.type)return;k++;pin([s.node.lat,s.node.lng],k).bindTooltip(esc(s.node.name));});}
+  setTimeout(()=>{map.invalidateSize();map.fitBounds(line.getBounds(),{padding:[20,20]});},50);}
+
+ const hm=sec=>{const m=Math.round(sec/60);return m<60?m+' min':Math.floor(m/60)+' h '+String(m%60).padStart(2,'0');};
+ const bar=p=>`<div class="bar"><i style="width:${Math.max(0,Math.min(100,p)).toFixed(0)}%"></i></div>`;
+ const gmLink=(a,b,stops)=>{let u='https://www.google.com/maps/dir/?api=1&travelmode=driving&origin='+a.lat+','+a.lng+'&destination='+b.lat+','+b.lng;if(stops.length)u+='&waypoints='+encodeURIComponent(stops.map(s=>s.lat.toFixed(6)+','+s.lng.toFixed(6)).join('|'));return u;};
+
+ function render(res,a,b,s){$('out').hidden=false;
+  const stops=res.steps.filter(x=>!x.node.type).map(x=>x.node);
+  $('sum').innerHTML=[[hm(res.total),'Total trip'],[hm(res.charge),'Charging + stops'],[stops.length,'Charge stops'],[Math.round(res.arrive)+'%','At destination']].map(x=>`<div><b>${esc(x[0])}</b><span>${x[1]}</span></div>`).join('');
+  $('gm').href=gmLink(a,b,stops);
+  let k=0;$('tl').innerHTML=res.steps.map(st=>{const n=st.node;let head,body='';
+   if(n.type==='start'){head=`<span class="pin e dot">A</span><h2>${esc(a.name)}</h2><p>Leave with ${Math.round(st.arrive)}%</p>${bar(st.arrive)}`;}
+   else if(n.type==='end'){head=`<span class="pin e dot">B</span><h2>${esc(b.name)}</h2><p>Arrive with ${Math.round(st.arrive)}%</p>${bar(st.arrive)}`;}
+   else{k++;head=`<span class="pin dot">${k}</span><h2>${esc(n.name)}</h2><p>${esc(n.op||'')} · ${n.kw?Math.round(n.kw)+' kW':'power unknown'}${n.off>0.3?' · '+n.off.toFixed(1)+' km off route':''}</p><p>Arrive ${Math.round(st.arrive)}% → <span class="chg">charge to ${Math.round(st.charge.to)}% · ${Math.round(st.charge.min)} min</span></p>${bar(st.arrive)}<a class="small" target="_blank" rel="noopener" href="https://www.google.com/maps/dir/?api=1&destination=${n.lat},${n.lng}">Navigate here</a>`;}
+   if(st.legKm)body=`<p class="leg">↓ ${Math.round(st.legKm)} km · ${hm(st.legT)} driving</p>`;
+   return `<li>${head}${body}</li>`;}).join('');
+  $('ocmNote').textContent=$('ocm').value.trim()?' and Open Charge Map':'';}
+
+ $('f').addEventListener('submit',async ev=>{ev.preventDefault();const go=$('go');go.disabled=true;$('out').hidden=true;
+  try{const s=settings();
+   say('Finding places…');const [a,b]=await Promise.all([geocode($('from').value,'a start'),geocode($('to').value,'a destination')]);
+   say('Calculating road route…');const rt=await route(a,b);
+   say('Looking for '+($('nets').value.trim()||'all')+' chargers along the route…');
+   const [osm,ocm]=await Promise.all([osmChargers(rt,s),ocmChargers(rt,s).catch(()=>[])]);
+   let list=dedupe(osm.concat(ocm)).map(c=>Object.assign(c,{kw:c.kw||50,unknownKW:!c.kw})).filter(c=>c.kw>=s.minKW);
+   const prof=Planner.profile(rt,s),chs=Planner.attach(list,rt,prof,s);
+   say('Planning stops…');const res=Planner.plan(prof,chs,num('soc'),s);
+   draw(rt,chs,res,a,b);
+   if(!res.ok){say(`No plan possible with these settings. ${chs.length} matching chargers on the route; biggest gap is ${Math.round(res.gap)} km`+(res.ga&&res.ga.name?` after ${res.ga.name}`:'')+'. Try more networks, a wider detour or a lower min power.',true);return;}
+   render(res,a,b,s);say(`${Math.round(res.km)} km · ${chs.length} matching chargers on the route`);
+  }catch(e){say(e.message==='Failed to fetch'?'A map service did not respond. Check your connection and try again.':e.message,true);}
+  finally{go.disabled=false;}});
+}
+</script>
+</body>
+</html>
