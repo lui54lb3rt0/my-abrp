@@ -224,6 +224,17 @@ if(typeof module!=='undefined')module.exports=Planner;
   const r=await overpass(q);
   return r.elements.map(el=>{const t=el.tags||{},p=kwFromTags(t);return{lat:el.lat??el.center.lat,lng:el.lon??el.center.lon,name:t.name||t.brand||t.operator||'Charger',op:t.operator||t.network||t.brand||'',kw:p.kw,ccs:p.ccs,src:'OSM'};});}
 
+ // chargers.json is built weekly by the GitHub Action (all of Portugal); live Overpass only as fallback
+ async function staticChargers(){if(memo.has('static'))return memo.get('static');let d=null;
+  try{const r=await fetch('chargers.json',{cache:'no-cache'});if(r.ok){const j=await r.json();d={updated:j.updated,list:j.items.map(x=>({lat:x[0],lng:x[1],name:x[2],op:x[3],kw:x[4],ccs:!!x[5],src:'OSM'}))};}}catch(e){}
+  memo.set('static',d);return d;}
+ let dataNote='';
+ async function chargerList(rt,s){const st=await staticChargers();
+  if(!st){dataNote='live OpenStreetMap';return osmChargers(rt,s);}
+  const re=netRe()?new RegExp(netRe(),'i'):null,list=st.list.filter(c=>!re||re.test(c.op+' '+c.name));dataNote='charger data from '+st.updated;
+  const inPT=rt.coords.every(c=>c[0]>36.8&&c[0]<42.3&&c[1]>-9.7&&c[1]<-6.1);
+  if(inPT)return list;
+  return list.concat(await osmChargers(rt,s).catch(()=>{dataNote+=' (outside Portugal not found: live lookup failed)';return[];}));}
  async function ocmChargers(rt,s){const key=$('ocm').value.trim();if(!key)return[];
   let la1=90,la2=-90,lo1=180,lo2=-180;rt.coords.forEach(c=>{la1=Math.min(la1,c[0]);la2=Math.max(la2,c[0]);lo1=Math.min(lo1,c[1]);lo2=Math.max(lo2,c[1]);});
   const r=await getJSON(`https://api.openchargemap.io/v3/poi/?output=json&compact=true&verbose=false&maxresults=5000&key=${encodeURIComponent(key)}&boundingbox=(${la2+.05},${lo1-.05}),(${la1-.05},${lo2+.05})`);
@@ -285,13 +296,13 @@ if(typeof module!=='undefined')module.exports=Planner;
    say('Finding places…');const [a,b]=await Promise.all([geocode($('from').value,'a start'),geocode($('to').value,'a destination')]);
    say('Calculating road route…');const rt=await route(a,b);
    say('Looking for '+($('nets').value.trim()||'all')+' chargers along the route…');
-   const [osm,ocm]=await Promise.all([osmChargers(rt,s),ocmChargers(rt,s).catch(()=>[])]);
+   const [osm,ocm]=await Promise.all([chargerList(rt,s),ocmChargers(rt,s).catch(()=>[])]);
    let list=dedupe(osm.concat(ocm)).map(c=>Object.assign(c,{kw:c.kw||50,unknownKW:!c.kw})).filter(c=>c.kw>=s.minKW);
    const prof=Planner.profile(rt,s),chs=Planner.attach(list,rt,prof,s);
    say('Planning stops…');const res=Planner.plan(prof,chs,num('soc'),s);
    draw(rt,chs,res,a,b);
    if(!res.ok){say(`No plan possible with these settings. ${chs.length} matching chargers on the route; biggest gap is ${Math.round(res.gap)} km`+(res.ga&&res.ga.name?` after ${res.ga.name}`:'')+'. Try more networks, a wider detour or a lower min power.',true);return;}
-   render(res,a,b,s);say(`${Math.round(res.km)} km · ${chs.length} matching chargers on the route`);
+   render(res,a,b,s);say(`${Math.round(res.km)} km · ${chs.length} matching chargers on the route · ${dataNote}`);
   }catch(e){say(e.message==='Failed to fetch'?'A map service did not respond. Check your connection and try again.':e.message,true);}
   finally{go.disabled=false;}});
 }
