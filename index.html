@@ -2,121 +2,258 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>My ABRP</title>
+<link rel="manifest" href="manifest.json">
+<meta name="theme-color" content="#1a4fd6">
+<link rel="icon" type="image/png" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-192.png">
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.css">
 <link rel="preconnect" href="https://fonts.googleapis.com">
-<link href="https://fonts.googleapis.com/css2?family=Red+Hat+Display:wght@700;800&family=Red+Hat+Text:wght@400;500;600&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700&family=Barlow:wght@400;500;600&display=swap" rel="stylesheet">
 <style>
-/* VOICE: calm trip tool, numbers first
-   IDEA: a route card from a rally roadbook — legs, stops, battery at each
-   PICTURE: the map with the route and numbered charge stops
-   COLOUR/TYPE: white ground, ink navy, electric blue accent, green for battery; Red Hat
-   LAYOUT: form, map, summary, leg-by-leg timeline */
-:root{color-scheme:light dark;--bg:light-dark(#f6f8fb,#0c1220);--card:light-dark(#fff,#141c2e);--ink:light-dark(#13202b,#e8eef7);--mut:light-dark(#5b6878,#97a3b6);--line:light-dark(#dfe5ee,#26304a);--acc:#1d5cff;--ok:#12a150;--warn:#d9480f}
+/* Subject: charging-stop planner for one ID.3 on Portuguese roads, used on a phone, often in the car.
+   Memorable thing: the battery profile, % along the road, jumping up at each charge in the network's colour.
+   Colour: road-sign blue for route and navigation, energy green for charge, road-marking amber for limits, asphalt and chalk grounds.
+   Type: Barlow Condensed (highway-sign lineage) for numbers and names, Barlow for text.
+   Layout: one trip panel, then the answer; on wide screens the map stays beside it. */
+:root{color-scheme:light dark;
+ --bg:light-dark(#eef1f3,#1d2127);--surf:light-dark(#ffffff,#272c33);--ink:light-dark(#161a1f,#eef0f2);--mut:light-dark(#5b646e,#a0a9b3);
+ --line:light-dark(#d8dde2,#3a414b);--sign:#1a4fd6;--signInk:#fff;--energy:light-dark(#0f9a6b,#2fc58f);--energyText:light-dark(#0b7a55,#3fd49c);
+ --ease-out:cubic-bezier(.22,1,.36,1);--ease-sheet:cubic-bezier(.32,.72,0,1);--t-press:120ms;--t-enter:320ms;--t-exit:180ms;--amber:#e6a100;--err:light-dark(#b42318,#ff8a7a);
+ --cond:"Barlow Condensed","Arial Narrow",sans-serif;--text:Barlow,system-ui,sans-serif}
 :root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
 *{box-sizing:border-box;min-width:0}
-body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 "Red Hat Text",system-ui,sans-serif;overflow-x:clip}
-h1,h2{font-family:"Red Hat Display",system-ui,sans-serif;line-height:1.05;margin:0}
-.wrap{max-width:1100px;margin:0 auto;padding:16px max(4vw,14px) 40px}
+html{-webkit-text-size-adjust:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 var(--text);overflow-x:clip}
+button,input,select{font:inherit;color:inherit}
+:focus-visible{outline:3px solid var(--sign);outline-offset:2px}
+.vh{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
+button,.cta{-webkit-tap-highlight-color:transparent;transition:transform var(--t-press) var(--ease-out),opacity var(--t-press) var(--ease-out),background-color var(--t-press) var(--ease-out)}
+button:active:not(:disabled),.cta:active{transform:scale(.97)}
+@media(hover:hover){.icon-btn:hover,.ghost:hover{background:color-mix(in srgb,var(--ink) 7%,transparent)}.cta:hover{background:color-mix(in srgb,var(--sign) 88%,#000)}.bar button:hover:not(:disabled){opacity:.9}}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
 </style>
 </head>
 <body>
-<div class="wrap">
+
 <style>
-header{display:flex;align-items:baseline;gap:12px;flex-wrap:wrap;margin-bottom:14px}
-header h1{font-size:32px}header p{margin:0;color:var(--mut)}
-.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:16px}
-.grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:12px}
-@media(max-width:600px){.grid{grid-template-columns:minmax(0,1fr)}}
-label{display:block;font-size:14px;font-weight:600;margin-bottom:4px}
-input,select{width:100%;font:16px "Red Hat Text",sans-serif;padding:10px 12px;border:1px solid var(--line);border-radius:10px;background:var(--bg);color:var(--ink);min-height:44px}
-input:focus,select:focus,button:focus-visible{outline:2px solid var(--acc);outline-offset:1px}
-.row{display:flex;gap:8px;align-items:center}
-button{font:600 16px "Red Hat Text",sans-serif;min-height:44px;padding:0 16px;border-radius:10px;border:1px solid var(--line);background:var(--card);color:var(--ink);cursor:pointer;white-space:nowrap}
-button.pri{background:var(--acc);border-color:var(--acc);color:#fff}
-button:disabled{opacity:.55;cursor:wait}
-.soc{display:flex;align-items:center;gap:12px}.soc input[type=range]{flex:1;padding:0;border:0;background:none}
-.soc b{font:800 28px "Red Hat Display";min-width:72px;text-align:right}
-details{margin-top:12px}summary{cursor:pointer;font-weight:600;min-height:32px}
-.set{display:grid;grid-template-columns:repeat(auto-fill,minmax(160px,1fr));gap:10px;margin-top:10px}
-.hint{font-size:13px;color:var(--mut);margin:4px 0 0}
-#status{margin:12px 0;min-height:24px;color:var(--mut)}#status.err{color:var(--warn)}
+.app{display:grid;grid-template-columns:minmax(0,1fr);max-width:1280px;margin:0 auto}
+.panel{padding:max(12px,env(safe-area-inset-top)) 16px 120px}
+@media(min-width:920px){.app{grid-template-columns:440px minmax(0,1fr);gap:0}.panel{padding:20px 24px 40px;max-height:100vh;overflow:auto}.mapcol{position:sticky;top:0;height:100vh;padding:16px 16px 16px 0}}
+.top{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:4px 0 14px}
+.top h1{font:700 28px/1 var(--cond);margin:0;letter-spacing:.2px}
+.top h1 small{display:block;font:500 14px/1.3 var(--text);color:var(--mut);margin-top:4px;letter-spacing:0}
+.icon-btn{width:48px;height:48px;border-radius:12px;border:1px solid var(--line);background:var(--surf);display:grid;place-items:center;cursor:pointer;flex:none}
+.icon-btn svg{width:22px;height:22px}
 </style>
-<header><h1>My ABRP</h1><p>Charging-stop planner for my ID.3: Atlante and Continente</p></header>
-<form id="f" class="card" autocomplete="off">
- <div class="grid">
-  <div><label for="from">From</label><div class="row"><input id="from" placeholder="Matosinhos, or lat,lng"><button type="button" id="here" title="Use my location">📍</button></div></div>
-  <div><label for="to">To</label><input id="to" placeholder="Faro"></div>
+<div class="app">
+<div class="panel">
+<header class="top">
+ <h1>My ABRP<small>Charging stops for the ID.3</small></h1>
+ <button class="icon-btn" id="openSet" type="button" aria-label="Settings"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2.2"/><circle cx="10" cy="17" r="2.2"/></svg></button>
+</header>
+
+<style>
+.trip{background:var(--surf);border:1px solid var(--line);border-radius:18px;overflow:hidden}
+.places{position:relative;padding:4px 52px 4px 0}
+.place{display:grid;grid-template-columns:44px minmax(0,1fr);align-items:center;min-height:56px}
+.fld{display:flex;align-items:center;min-height:64px}
+.place+.place .fld{border-top:1px solid var(--line)}
+.mk{width:44px;padding-top:14px;align-self:stretch;place-items:start center!important;display:grid;place-items:center;position:relative;z-index:1}
+.mk i{width:13px;height:13px;border-radius:50%;border:3px solid var(--sign);background:var(--surf)}
+.mk.b i{background:var(--sign)}
+.places::before{content:"";position:absolute;left:21px;top:40px;bottom:46px;border-left:2px dotted var(--mut);opacity:.7}
+.lbl{flex:1;min-width:0;padding:8px 0 6px}
+.lbl label{display:block;font-size:13px;font-weight:600;color:var(--mut);line-height:1.2}
+.place input{border:0;background:none;padding:2px 8px 2px 0;width:100%;min-height:30px;font:500 17px var(--text);outline-offset:2px}
+.place input::placeholder{color:var(--mut);font-weight:400}
+.ghost{border:0;background:none;width:48px;height:48px;border-radius:10px;cursor:pointer;color:var(--mut);display:grid;place-items:center}
+.ghost svg{width:20px;height:20px}
+.swap{position:absolute;right:8px;top:50%;transform:translateY(-50%)}
+.batt{border-top:1px solid var(--line);padding:14px 16px 16px;display:grid;grid-template-columns:minmax(0,1fr) auto;gap:6px 14px;align-items:center}
+.batt label{font-weight:600;font-size:15px}
+.batt output{font:700 40px/1 var(--cond);grid-row:span 2;align-self:end;text-align:right;min-width:3.2ch}
+.batt output small{font-size:22px;font-weight:600;color:var(--mut)}
+.range{position:relative;height:34px}
+.range input{position:absolute;inset:0;width:100%;height:100%;margin:0;opacity:0;cursor:pointer}
+.cell{position:absolute;inset:4px 10px 4px 0;border:2px solid var(--ink);border-radius:7px;padding:3px;pointer-events:none}
+.cell::after{content:"";position:absolute;right:-8px;top:50%;width:5px;height:10px;transform:translateY(-50%);background:var(--ink);border-radius:0 2px 2px 0}
+.cell b{display:block;height:100%;width:var(--p,80%);border-radius:3px;background:var(--energy)}
+.cell.low b{background:var(--amber)}
+.range input:focus-visible+.cell{outline:3px solid var(--sign);outline-offset:3px}
+.fromcar{display:flex;gap:8px;align-items:center;grid-column:1/-1;margin-top:2px}
+.link-btn{border:0;background:none;padding:10px 0;min-height:44px;color:var(--sign);font-weight:600;cursor:pointer}
+.fromcar span{color:var(--mut);font-size:14px}
+</style>
+<form id="f" autocomplete="off" novalidate>
+ <div class="trip">
+  <div class="places">
+   <div class="place"><span class="mk"><i></i></span><div class="fld"><div class="lbl"><label for="from">Start</label><input id="from" placeholder="Matosinhos" enterkeyhint="next"></div><button type="button" class="ghost" id="here" aria-label="Use my location"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/></svg></button></div></div>
+   <div class="place"><span class="mk b"><i></i></span><div class="fld"><div class="lbl"><label for="to">Destination</label><input id="to" placeholder="Faro" enterkeyhint="go"></div></div></div>
+   <button type="button" class="ghost swap" id="swap" aria-label="Swap start and destination"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M8 4v15M4 8l4-4 4 4M16 20V5M12 16l4 4 4-4"/></svg></button>
+  </div>
+  <div class="batt">
+   <label for="soc">Battery now</label>
+   <output id="socv" for="soc">80<small>%</small></output>
+   <div class="range"><input type="range" id="soc" min="5" max="100" value="80"><span class="cell" id="cell"><b></b></span></div>
+   <div class="fromcar"><button type="button" class="link-btn" id="hasoc">Read from car</button><span id="socage"></span></div>
+  </div>
  </div>
- <div style="margin-top:12px"><label for="soc">Battery now</label>
-  <div class="soc"><input type="range" id="soc" min="5" max="100" value="80"><b id="socv">80%</b><button type="button" id="hasoc">Read from car</button></div></div>
- <details id="setd"><summary>Car, charging and data settings</summary>
-  <div class="set">
-   <div><label for="cap">Usable battery (kWh)</label><select id="cap"><option value="45">45 (Pure)</option><option value="58">58 (Pro)</option><option value="77" selected>77 (Pro S)</option><option value="79">79 (Pro S 2024+)</option></select></div>
-   <div><label for="carKW">Car max DC (kW)</label><input id="carKW" type="number" value="135"></div>
-   <div><label for="c90">Use at 90 km/h (kWh/100)</label><input id="c90" type="number" step="0.1" value="14.5"></div>
-   <div><label for="c120">Use at 120 km/h (kWh/100)</label><input id="c120" type="number" step="0.1" value="19.5"></div>
-   <div><label for="tempF">Weather</label><select id="tempF"><option value="1">Mild (15°C+)</option><option value="1.08">Cool (5–15°C)</option><option value="1.18">Cold (&lt;5°C)</option></select></div>
-   <div><label for="margin">Safety margin (%)</label><input id="margin" type="number" value="5"></div>
-   <div><label for="minArr">Arrive at chargers with (%)</label><input id="minArr" type="number" value="10"></div>
-   <div><label for="destMin">Arrive at destination with (%)</label><input id="destMin" type="number" value="15"></div>
-   <div><label for="maxCharge">Charge up to max (%)</label><input id="maxCharge" type="number" value="80"></div>
-   <div><label for="minKW">Min charger power (kW)</label><input id="minKW" type="number" value="50"></div>
-   <div><label for="detour">Max distance off route (km)</label><input id="detour" type="number" step="0.5" value="3"></div>
-   <div><label for="stopMin">Time lost per stop (min)</label><input id="stopMin" type="number" value="5"></div>
-  </div>
-  <div class="set">
-   <div style="grid-column:1/-1"><label for="nets">Networks (comma separated, empty = all)</label><input id="nets" value="atlante, continente"><p class="hint">Matched against the charger's operator, brand, network and name.</p></div>
-   <div style="grid-column:1/-1"><label for="prices">Prices: network=slow €/kWh/fast €/kWh+€ per session</label><input id="prices" value="atlante=0.37/0.45+0.30, continente=0.30/0.35+0, other=0.45/0.55+0"><p class="hint">Starting values are estimates. Check the real price in your charging app and edit them here. One price without a slash is used for both.</p></div>
-   <div><label for="fastKW">Fast price from (kW)</label><input id="fastKW" type="number" value="150"></div>
-   <div style="grid-column:1/-1"><label for="ocm">Open Charge Map API key (optional, adds a second data source)</label><input id="ocm" placeholder="free key from openchargemap.org"></div>
-   <div><label for="haurl">Home Assistant URL</label><input id="haurl" placeholder="https://ha.example.com"></div>
-   <div><label for="hatok">HA long-lived token</label><input id="hatok" type="password"></div>
-   <div><label for="haSoc">Battery % entity</label><input id="haSoc" placeholder="sensor.id3_battery_level"></div>
-   <div><label for="haLoc">Car location entity (optional)</label><input id="haLoc" placeholder="device_tracker.id3"></div>
-  </div>
-  <p class="hint">Settings are saved in this browser only. Home Assistant needs this site's address in <code>http: cors_allowed_origins</code>.</p>
- </details>
- <div class="row" style="margin-top:14px"><button class="pri" id="go" type="submit" style="flex:1">Plan route</button></div>
 </form>
-<div id="status" role="status"></div>
 
 <style>
-#map{height:46vh;min-height:300px;border-radius:14px;border:1px solid var(--line);z-index:0}
-.pin{background:var(--acc);color:#fff;font:800 14px "Red Hat Display";width:28px;height:28px;border-radius:50%;display:grid;place-items:center;border:2px solid #fff;box-shadow:0 1px 4px #0006}
-.pin.e{background:#13202b}
-.prov{display:inline-grid;place-items:center;min-width:24px;height:22px;padding:0 4px;border-radius:6px;color:#fff;font:800 11px "Red Hat Display",sans-serif;border:1.5px solid #fff;box-shadow:0 1px 3px #0005;vertical-align:middle;margin-right:4px}
-.legend{display:flex;flex-wrap:wrap;gap:6px 14px;margin:8px 0 0;font-size:14px;color:var(--mut)}
+#status{margin:12px 2px 0;min-height:22px;color:var(--mut);font-size:15px}
+#status.err{color:var(--err);font-weight:500}
+.empty{margin:6px 2px 0;color:var(--mut);font-size:15px;max-width:46ch}
+.empty[hidden]{display:none}
+#status.busy::before{content:"";display:inline-block;width:12px;height:12px;margin-right:8px;border:2px solid currentColor;border-right-color:transparent;border-radius:50%;vertical-align:-1px;animation:spin .8s linear infinite}
+@keyframes spin{to{transform:rotate(360deg)}}
 </style>
-<div id="map" hidden></div>
-<div id="legend" class="legend" hidden></div>
+<p id="status" role="status" aria-live="polite"></p>
+<p class="empty" id="empty">Enter where you're going and how full the battery is. You'll get the charging stops, the time at each one and the cost, ready to send to Google Maps.</p>
+<div class="bar" id="bar"><button id="go" type="submit" form="f">Plan trip</button></div>
 
 <style>
-.sum{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:10px;margin:14px 0}
-@media(max-width:760px){.sum{grid-template-columns:repeat(2,minmax(0,1fr))}.sum div:first-child{grid-column:1/-1}}
-.sum div{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:10px 12px}
-.sum b{display:block;font:800 clamp(22px,5vw,30px) "Red Hat Display";white-space:nowrap}.sum span{font-size:13px;color:var(--mut)}
+.mapcol-inline{margin-top:14px}
+@media(min-width:920px){.mapcol-inline{display:none}}
+#map .leaflet-bar a{width:44px;height:44px;line-height:44px;font-size:22px}
+#map{height:min(42vh,380px);border-radius:16px;border:1px solid var(--line);z-index:0;background:var(--surf)}
+@media(min-width:920px){#map{height:100%}}
+.pin{background:var(--sign);color:#fff;font:700 15px/1 var(--cond);width:28px;height:28px;border-radius:50%;display:grid;place-items:center;border:2px solid #fff;box-shadow:0 1px 4px #0006}
+.pin.e{background:var(--ink);color:var(--bg)}
+.prov{display:inline-grid;place-items:center;min-width:24px;height:20px;padding:0 4px;border-radius:5px;color:#fff;font:700 12px/1 var(--cond);letter-spacing:.3px;border:1.5px solid #fff;box-shadow:0 1px 2px #0004;vertical-align:1px;margin-right:6px}
+.legend{display:flex;flex-wrap:wrap;gap:4px 14px;margin:8px 2px 0;font-size:14px;color:var(--mut)}
+</style>
+<div class="mapcol-inline" id="mapslot"></div>
+
+<style>
+#out{margin-top:20px}
+#out.reveal .hero,#out.reveal .facts,#out.reveal .cta{animation:rise var(--t-enter) var(--ease-out) both}
+#out.reveal .facts{animation-delay:40ms}#out.reveal .cta{animation-delay:80ms}
+@keyframes rise{from{opacity:0;transform:translateY(8px);filter:blur(4px)}}
+.hero{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:end;gap:4px 16px}
+.hero h2{font:700 clamp(52px,15vw,72px)/.9 var(--cond);margin:0;letter-spacing:-.5px;white-space:nowrap}
+.hero h2 small{font-size:.45em;font-weight:600;color:var(--mut);margin-left:2px;letter-spacing:0}
+.hero .arr{text-align:right;font-size:14px;color:var(--mut);line-height:1.2}
+.hero .arr b{display:block;font:700 30px/1 var(--cond);color:var(--ink)}
+.facts{display:flex;flex-wrap:wrap;gap:4px 18px;margin:10px 0 0;padding:0;list-style:none;font-size:15px;color:var(--mut)}
+.facts b{color:var(--ink);font-weight:600}
+.cta{display:flex;align-items:center;justify-content:center;gap:10px;min-height:52px;border-radius:14px;background:var(--sign);color:var(--signInk);font:600 17px var(--text);text-decoration:none;margin:16px 0 0}
+.cta svg{width:20px;height:20px}
+</style>
+<section id="out" hidden aria-labelledby="ttl">
+ <div class="hero"><h2 id="ttl"></h2><p class="arr" id="arr"></p></div>
+ <ul class="facts" id="sum"></ul>
+ <a class="cta" id="gm" target="_blank" rel="noopener"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M3 11l18-8-8 18-2-8-8-2z"/></svg>Navigate in Google Maps</a>
+
+<style>
+.prof{margin:22px 0 4px}
+.prof h3,.stops h3{font:600 15px var(--text);margin:0 0 6px;color:var(--mut)}
+.fig{position:relative;height:190px}
+.fig svg{position:absolute;inset:0;width:100%;height:100%;overflow:visible}
+.fig text{font:600 12px var(--text);fill:var(--mut)}
+.fig .stopn{font:700 13px var(--cond);fill:#fff}
+.soc-line{fill:none;stroke:var(--energy);stroke-width:2.5;stroke-linejoin:round}
+.soc-area{fill:var(--energy);opacity:.12}
+.limit{stroke:var(--amber);stroke-width:1.5;stroke-dasharray:5 5}
+.grid{stroke:var(--line);stroke-width:1}
+.key{display:flex;flex-wrap:wrap;align-items:center;gap:4px 8px;margin:6px 0 0;font-size:13px;color:var(--mut)}
+.key{gap:4px 16px}.key span{display:inline-flex;align-items:center;gap:6px;white-space:nowrap}.key i{display:inline-block;width:18px}
+.k-line{border-top:2.5px solid var(--energy)}.k-dash{border-top:1.5px dashed var(--amber)}.k-jump{width:4px!important;height:14px;border-radius:2px;background:var(--ink)}
+@keyframes draw{from{stroke-dashoffset:var(--len)}to{stroke-dashoffset:0}}
+.soc-line.anim{stroke-dasharray:var(--len);animation:draw 1.1s ease-out both}
+</style>
+ <div class="prof"><h3>Battery along the way</h3><div class="fig" id="fig"></div><p class="key"><span><i class="k-line"></i>Battery</span><span><i class="k-dash"></i>Your minimum at a charger</span><span><i class="k-jump"></i>Charge stop</span></p></div>
+
+<style>
+.stops{margin-top:18px}
 ol.tl{list-style:none;margin:0;padding:0}
-.tl li{position:relative;padding:0 0 16px 40px}
-.tl li::before{content:"";position:absolute;left:13px;top:28px;bottom:0;border-left:2px dashed var(--line)}
+.tl li{position:relative;padding:0 0 4px 44px}
+.tl li::before{content:"";position:absolute;left:13px;top:30px;bottom:-2px;border-left:2px solid var(--line)}
 .tl li:last-child::before{display:none}
 .tl .dot{position:absolute;left:0;top:0}
-.tl h2{font-size:18px;margin-top:3px}.tl p{margin:2px 0;color:var(--mut);font-size:15px}
-.tl .leg{font-size:14px;color:var(--mut);margin:6px 0 0}
-.bar{height:8px;border-radius:4px;background:var(--line);overflow:hidden;margin-top:6px;max-width:320px}.bar i{display:block;height:100%;background:var(--ok)}
-.chg{color:var(--ok);font-weight:600}
-a.gm{display:inline-flex;align-items:center;justify-content:center;min-height:44px;padding:0 16px;border-radius:10px;background:var(--ok);color:#fff;font-weight:600;text-decoration:none;margin:4px 0 16px}
-a.small{color:var(--acc);font-size:14px}
+.tl h4{font:600 21px/1.1 var(--cond);margin:3px 0 2px}
+.tl p{margin:0;color:var(--mut);font-size:15px}
+.tl .chg{color:var(--ink);font-weight:500;margin-top:2px}
+.tl .chg b{color:var(--energyText);font-weight:600}
+.tl .leg{display:block;margin:10px 0 14px;font-size:14px;color:var(--mut)}
+.tl a{color:var(--sign);font-weight:600;font-size:15px;display:inline-flex;align-items:center;min-height:48px}
+.note{font-size:13px;color:var(--mut);margin:18px 0 0;max-width:60ch}
 </style>
-<section id="out" hidden>
- <div class="sum" id="sum"></div>
- <a class="gm" id="gm" target="_blank" rel="noopener">Open full route in Google Maps</a>
- <div class="card"><ol class="tl" id="tl"></ol></div>
- <p class="hint">Estimates use OpenStreetMap routing and a speed-based consumption model, without hills. Charger data from OpenStreetMap contributors<span id="ocmNote"></span>. Check the charger is working before you rely on it.</p>
+ <div class="stops"><h3>Stops</h3><ol class="tl" id="tl"></ol></div>
+ <p class="note">Times and battery are estimates from OpenStreetMap roads and a speed-based consumption model, without hills. Charger data from OpenStreetMap contributors<span id="ocmNote"></span>. Prices come from your settings. Check a charger is working before you rely on it.</p>
 </section>
-</div>
+</div><!-- /panel -->
+<div class="mapcol" id="mapcol"><div id="map" hidden></div><div id="legend" class="legend" hidden></div></div>
+</div><!-- /app -->
+
+<style>
+.bar{position:fixed;left:0;right:0;bottom:0;padding:10px 16px max(12px,env(safe-area-inset-bottom));background:color-mix(in srgb,var(--bg) 88%,transparent);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);border-top:1px solid var(--line);z-index:1000}
+.bar button{width:100%;max-width:520px;display:block;margin:0 auto;min-height:52px;border-radius:14px;border:0;background:var(--ink);color:var(--bg);font:600 17px var(--text);cursor:pointer}
+.bar button:disabled{opacity:.6;cursor:progress}
+@media(min-width:920px){.bar{position:static;background:none;border:0;padding:14px 0 0;backdrop-filter:none;-webkit-backdrop-filter:none}.bar button{max-width:none}}
+</style>
+
+<style>
+dialog#setd{width:min(560px,100%);max-width:100%;max-height:100%;height:100%;margin:0 0 0 auto;padding:0;border:0;background:var(--bg);color:var(--ink)}
+@media(min-width:620px){dialog#setd{height:auto;max-height:92vh;margin:auto;border-radius:18px}}
+dialog#setd::backdrop{background:#0008}
+dialog#setd{transition:transform var(--t-exit) var(--ease-out),opacity var(--t-exit) var(--ease-out),overlay var(--t-exit) allow-discrete,display var(--t-exit) allow-discrete;transform:translateY(12px);opacity:0}
+dialog#setd[open]{transform:none;opacity:1;transition-duration:var(--t-enter);transition-timing-function:var(--ease-sheet)}
+@starting-style{dialog#setd[open]{transform:translateY(32px);opacity:0}}
+dialog#setd::backdrop{transition:opacity var(--t-exit) linear,overlay var(--t-exit) allow-discrete,display var(--t-exit) allow-discrete;opacity:0}
+dialog#setd[open]::backdrop{opacity:1;transition-duration:var(--t-enter)}
+@starting-style{dialog#setd[open]::backdrop{opacity:0}}
+.shead{position:sticky;top:0;display:flex;align-items:center;justify-content:space-between;padding:max(10px,env(safe-area-inset-top)) 12px 10px 20px;background:var(--bg);border-bottom:1px solid var(--line);z-index:1}
+.shead h2{font:700 24px var(--cond);margin:0}
+.sbody{padding:4px 20px 28px}
+.grp{padding:20px 0 8px}
+.grp+.grp{border-top:1px solid var(--line)}
+.grp h3{font:700 20px/1.1 var(--cond);margin:0 0 12px}
+.sgrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.sgrid .w{grid-column:1/-1}
+@media(max-width:420px){.sgrid{grid-template-columns:minmax(0,1fr)}}
+.sbody label{display:block;font-size:14px;font-weight:500;margin-bottom:4px}
+.sbody input,.sbody select{width:100%;min-height:46px;padding:10px 12px;border:1px solid var(--line);border-radius:10px;background:var(--surf);font-size:16px}
+.hint{font-size:13px;color:var(--mut);margin:5px 0 0}
+.done{min-height:44px;padding:0 18px;border-radius:12px;border:0;background:var(--sign);color:#fff;font-weight:600;cursor:pointer}
+</style>
+<dialog id="setd" aria-labelledby="setTitle">
+ <div class="shead"><h2 id="setTitle">Settings</h2><button class="done" type="button" id="closeSet">Done</button></div>
+ <div class="sbody">
+  <section class="grp"><h3>Car</h3><div class="sgrid">
+   <div><label for="cap">Usable battery (kWh)</label><select id="cap"><option value="45">45 (Pure)</option><option value="58">58 (Pro)</option><option value="77" selected>77 (Pro S)</option><option value="79">79 (Pro S 2024+)</option></select></div>
+   <div><label for="carKW">Car max DC power (kW)</label><input id="carKW" type="number" inputmode="decimal" value="135"></div>
+   <div><label for="c90">Energy use at 90 km/h (kWh/100 km)</label><input id="c90" type="number" step="0.1" inputmode="decimal" value="14.5"></div>
+   <div><label for="c120">Energy use at 120 km/h (kWh/100 km)</label><input id="c120" type="number" step="0.1" inputmode="decimal" value="19.5"></div>
+   <div><label for="tempF">Weather</label><select id="tempF"><option value="1">Mild, 15°C or more</option><option value="1.08">Cool, 5 to 15°C</option><option value="1.18">Cold, under 5°C</option></select></div>
+   <div><label for="margin">Safety margin (%)</label><input id="margin" type="number" inputmode="decimal" value="5"></div>
+  </div></section>
+  <section class="grp"><h3>Charging</h3><div class="sgrid">
+   <div><label for="minArr">Arrive at chargers with (%)</label><input id="minArr" type="number" inputmode="decimal" value="10"></div>
+   <div><label for="destMin">Arrive at destination with (%)</label><input id="destMin" type="number" inputmode="decimal" value="15"></div>
+   <div><label for="maxCharge">Charge up to (%)</label><input id="maxCharge" type="number" inputmode="decimal" value="80"></div>
+   <div><label for="minKW">Slowest charger to use (kW)</label><input id="minKW" type="number" inputmode="decimal" value="50"></div>
+   <div><label for="detour">Furthest off the route (km)</label><input id="detour" type="number" step="0.5" inputmode="decimal" value="3"></div>
+   <div><label for="stopMin">Time lost per stop (min)</label><input id="stopMin" type="number" inputmode="decimal" value="5"></div>
+  </div></section>
+  <section class="grp"><h3>Networks and prices</h3><div class="sgrid">
+   <div class="w"><label for="nets">Networks to use</label><input id="nets" value="atlante, continente"><p class="hint">Separate with commas. Leave empty to use every network.</p></div>
+   <div class="w"><label for="prices">Prices per network</label><input id="prices" value="atlante=0.37/0.45+0.30, continente=0.30/0.35+0, other=0.45/0.55+0"><p class="hint">network=slow €/kWh/fast €/kWh+€ per session. One price without a slash is used for both. Starting values are estimates: check your charging app.</p></div>
+   <div><label for="fastKW">Fast price from (kW)</label><input id="fastKW" type="number" inputmode="decimal" value="150"></div>
+  </div></section>
+  <section class="grp"><h3>Home Assistant</h3><div class="sgrid">
+   <div class="w"><label for="haurl">Address</label><input id="haurl" type="url" placeholder="https://yourname.duckdns.org"></div>
+   <div class="w"><label for="hatok">Long-lived access token</label><input id="hatok" type="password" autocomplete="off"></div>
+   <div><label for="haSoc">Battery entity</label><input id="haSoc" placeholder="sensor.id3_battery_level"></div>
+   <div><label for="haLoc">Car location entity (optional)</label><input id="haLoc" placeholder="device_tracker.id3"></div>
+  </div><p class="hint">Home Assistant needs this site's address in <code>http: cors_allowed_origins</code>.</p></section>
+  <section class="grp"><h3>Extra charger data</h3><div class="sgrid">
+   <div class="w"><label for="ocm">Open Charge Map API key (optional)</label><input id="ocm" placeholder="Free key from openchargemap.org"></div>
+  </div><p class="hint">All settings stay in this browser on this device.</p></section>
+ </div>
+</dialog>
 
 <script src="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.js"></script>
 <script id="planner">
@@ -176,9 +313,15 @@ if(typeof module!=='undefined')module.exports=Planner;
  const FIELDS=['from','to','soc','cap','carKW','c90','c120','tempF','margin','minArr','destMin','maxCharge','minKW','detour','stopMin','nets','prices','fastKW','ocm','haurl','hatok','haSoc','haLoc'];
  const store={get(k){try{return localStorage.getItem('mabrp.'+k);}catch(e){return null;}},set(k,v){try{localStorage.setItem('mabrp.'+k,v);}catch(e){}}};
  FIELDS.forEach(k=>{const v=store.get(k);if(v!==null)$(k).value=v;$(k).addEventListener('change',()=>store.set(k,$(k).value));});
- const showSoc=()=>{$('socv').textContent=$('soc').value+'%';};showSoc();$('soc').addEventListener('input',showSoc);
+ const showSoc=()=>{const v=+$('soc').value;$('socv').innerHTML=v+'<small>%</small>';$('cell').style.setProperty('--p',v+'%');$('cell').classList.toggle('low',v<=20);};showSoc();
+ $('soc').addEventListener('input',()=>{showSoc();$('socage').textContent='';});
+ $('swap').addEventListener('click',()=>{const a=$('from').value;$('from').value=$('to').value;$('to').value=a;store.set('from',$('from').value);store.set('to',$('to').value);});
+ const sheet=$('setd');$('openSet').addEventListener('click',()=>sheet.showModal());$('closeSet').addEventListener('click',()=>sheet.close());
+ sheet.addEventListener('click',e=>{if(e.target===sheet)sheet.close();});
+ // map sits beside the panel on wide screens, between form and results on phones
+ const wide=matchMedia('(min-width:920px)');const placeMap=()=>{const host=wide.matches?$('mapcol'):$('mapslot');host.append($('map'),$('legend'));if(window.lmap)setTimeout(()=>window.lmap.invalidateSize(),60);};placeMap();wide.addEventListener('change',placeMap);
  const esc=s=>String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
- const say=(t,err)=>{$('status').textContent=t;$('status').className=err?'err':'';};
+ const say=(t,err,busy)=>{$('status').textContent=t;$('status').className=err?'err':busy?'busy':'';};
  const num=id=>parseFloat($(id).value);
  const settings=()=>({cap:num('cap'),carKW:num('carKW'),c90:num('c90'),c120:num('c120'),tempF:num('tempF'),margin:num('margin')||0,minArr:num('minArr'),destMin:num('destMin'),maxCharge:Math.min(100,num('maxCharge')),minKW:num('minKW')||0,detour:num('detour'),stopMin:num('stopMin')||0});
  async function getJSON(url,opt){const r=await fetch(url,opt),host=new URL(url).host,t=await r.text();let j;
@@ -246,10 +389,11 @@ if(typeof module!=='undefined')module.exports=Planner;
  function dedupe(list){const out=[];list.forEach(c=>{const o=out.find(x=>Planner.hav([x.lat,x.lng],[c.lat,c.lng])<0.08);if(!o)out.push(c);else if((c.kw||0)>(o.kw||0)){o.kw=c.kw;o.ccs=o.ccs||c.ccs;}});return out;}
 
  async function readHA(){const u=$('haurl').value.trim().replace(/\/$/,''),tok=$('hatok').value.trim(),e=$('haSoc').value.trim();
-  if(!u||!tok||!e){$('setd').open=true;throw new Error('Fill in Home Assistant URL, token and battery entity in settings');}
+  if(!u||!tok||!e){sheet.showModal();throw new Error('Fill in the Home Assistant address, token and battery entity in Settings');}
   const h={headers:{Authorization:'Bearer '+tok}};const st=await getJSON(u+'/api/states/'+encodeURIComponent(e),h);
   const v=Math.round(parseFloat(st.state));if(!isFinite(v))throw new Error('Battery entity state is "'+st.state+'"');
-  $('soc').value=v;showSoc();store.set('soc',v);let msg='Battery '+v+'% read from car';
+  $('soc').value=v;showSoc();store.set('soc',v);let msg='Battery '+v+'% read from the car';
+  const age=(Date.now()-Date.parse(st.last_updated||st.last_changed||''))/6e4;if(isFinite(age)){const txt=age<2?'updated just now':age<90?'updated '+Math.round(age)+' min ago':'updated '+Math.round(age/60)+' h ago';$('socage').textContent=txt+(age>60?'. Check the car shows the same.':'');}
   const le=$('haLoc').value.trim();if(le){const t=await getJSON(u+'/api/states/'+encodeURIComponent(le),h);const at=t.attributes||{};if(isFinite(at.latitude)){$('from').value=at.latitude.toFixed(5)+','+at.longitude.toFixed(5);store.set('from',$('from').value);msg+=', start set to car location';}}
   return msg;}
  $('hasoc').addEventListener('click',async()=>{$('hasoc').disabled=true;try{say(await readHA());}catch(e){say(await haError(e),true);}$('hasoc').disabled=false;});
@@ -261,7 +405,7 @@ if(typeof module!=='undefined')module.exports=Planner;
   if(!/^https:\/\//.test(u))return 'The Home Assistant URL must start with https:// (an http or local address is blocked by the browser).';
   try{await fetch(u+'/api/',{mode:'no-cors',cache:'no-store'});}catch(x){return 'No answer from '+u+'. Check the address in settings, and try on mobile data (your router may not loop your own address back from Wi-Fi).';}
   return 'Home Assistant answered but blocked this page (CORS). In configuration.yaml, under the same http: section, the line must be exactly "- '+location.origin+'" (no slash at the end), then do a full restart.';}
- $('here').addEventListener('click',()=>{if(!navigator.geolocation)return say('Location not available',true);say('Getting your location…');navigator.geolocation.getCurrentPosition(p=>{$('from').value=p.coords.latitude.toFixed(5)+','+p.coords.longitude.toFixed(5);store.set('from',$('from').value);say('Start set to your location');},()=>say('Location permission refused',true));});
+ $('here').addEventListener('click',()=>{if(!navigator.geolocation)return say('Location not available',true);say('Getting your location…',false,true);navigator.geolocation.getCurrentPosition(p=>{$('from').value=p.coords.latitude.toFixed(5)+','+p.coords.longitude.toFixed(5);store.set('from',$('from').value);say('Start set to your location');},()=>say('Location permission refused',true));});
 
  const PCOL=['#0e9f8e','#d6302f','#7a3fe0','#e8890c','#1d5cff','#c2307a'];
  function provider(c){const w=$('nets').value.split(',').map(s=>s.trim()).filter(Boolean),t=((c.op||'')+' '+(c.name||'')).toLowerCase(),i=w.findIndex(x=>t.includes(x.toLowerCase())),lab=i>=0?w[i]:(c.op||'Other');let hsh=0;for(const ch of lab)hsh=(hsh*31+ch.charCodeAt(0))>>>0;
@@ -272,50 +416,81 @@ if(typeof module!=='undefined')module.exports=Planner;
  const stopCost=(n,c,s)=>{const p=priceFor(n),kwh=(c.to-c.from)/100*s.cap/0.93;return{kwh:kwh,eur:kwh*p.kwh+p.fee,fast:p.fast};};
  const eur=v=>'€'+v.toFixed(2).replace('.',',');
  let map,layer;
+ const css=n=>getComputedStyle(document.documentElement).getPropertyValue(n).trim();
+ function ensureMap(){$('map').hidden=false;if(map)return;map=window.lmap=L.map('map',{zoomControl:false}).setView([39.6,-8.1],7);L.control.zoom({position:'topright'}).addTo(map);L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:18,attribution:'© OpenStreetMap contributors'}).addTo(map);}
+ if(wide.matches&&window.L)ensureMap();
  function draw(rt,chs,res,a,b){$('map').hidden=false;
-  if(!map){map=L.map('map');L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:18,attribution:'© OpenStreetMap contributors'}).addTo(map);}
+  ensureMap();
   if(layer)layer.remove();layer=L.layerGroup().addTo(map);
-  const line=L.polyline(rt.coords,{color:'#1d5cff',weight:5,opacity:.85}).addTo(layer);
+  const line=L.polyline(rt.coords,{color:'#1a4fd6',weight:5,opacity:.9}).addTo(layer);
   const used=new Set(res.ok?res.steps.map(s=>s.node):[]);
-  const cnt={};chs.forEach(c=>{const p=provider(c);(cnt[p.label]=cnt[p.label]||{p:p,n:0}).n++;if(!used.has(c))L.marker([c.lat,c.lng],{icon:L.divIcon({className:'',html:provHTML(p),iconSize:[26,22],iconAnchor:[13,11]})}).bindTooltip(esc(c.name)+' · '+(c.kw?Math.round(c.kw)+' kW':'? kW')).addTo(layer);});
-  $('legend').hidden=!chs.length;$('legend').innerHTML=Object.values(cnt).map(x=>`<span>${provHTML(x.p)}${esc(x.p.label)} · ${x.n}</span>`).join('');
+  const cnt={};chs.forEach(c=>{const p=provider(c);(cnt[p.label]=cnt[p.label]||{p:p,n:0}).n++;if(!used.has(c))L.marker([c.lat,c.lng],{icon:L.divIcon({className:'',html:provHTML(p),iconSize:[26,22],iconAnchor:[13,11]})}).bindTooltip(esc(c.name)+', '+(c.kw?Math.round(c.kw)+' kW':'power unknown')).addTo(layer);});
+  $('legend').hidden=!chs.length;$('legend').innerHTML=Object.values(cnt).map(x=>`<span>${provHTML(x.p)}${esc(x.p.label)}, ${x.n} on route</span>`).join('');
   const pin=(ll,txt,cls,col)=>L.marker(ll,{icon:L.divIcon({className:'',html:`<div class="pin ${cls||''}"${col?` style="background:${col}"`:''}>${txt}</div>`,iconSize:[28,28],iconAnchor:[14,14]})}).addTo(layer);
   pin([a.lat,a.lng],'A','e');pin([b.lat,b.lng],'B','e');
   if(res.ok){let k=0;res.steps.forEach(s=>{if(s.node.type)return;k++;pin([s.node.lat,s.node.lng],k,'',provider(s.node).color).bindTooltip(esc(s.node.name));});}
   setTimeout(()=>{map.invalidateSize();map.fitBounds(line.getBounds(),{padding:[20,20]});},50);}
 
  const hm=sec=>{const m=Math.round(sec/60);return m<60?m+' min':Math.floor(m/60)+' h '+String(m%60).padStart(2,'0');};
- const bar=p=>`<div class="bar"><i style="width:${Math.max(0,Math.min(100,p)).toFixed(0)}%"></i></div>`;
+ const hmBig=sec=>{const m=Math.round(sec/60);return m<60?m+'<small>min</small>':Math.floor(m/60)+'<small>h</small> '+String(m%60).padStart(2,'0')+'<small>min</small>';};
  const gmLink=(a,b,stops)=>{let u='https://www.google.com/maps/dir/?api=1&travelmode=driving&origin='+a.lat+','+a.lng+'&destination='+b.lat+','+b.lng;if(stops.length)u+='&waypoints='+encodeURIComponent(stops.map(s=>s.lat.toFixed(6)+','+s.lng.toFixed(6)).join('|'));return u;};
 
- function render(res,a,b,s){$('out').hidden=false;
+ // battery profile: % along the road, falling with real energy use, jumping at each charge
+ let chartRO;
+ function chart(res,prof,s){const fig=$('fig');fig.innerHTML='<svg role="img" aria-label="Battery level along the route"></svg>';const svg=fig.firstChild,K=prof.km,E=prof.E,total=K[K.length-1];
+  const idxOf=n=>n.type==='start'?0:n.type==='end'?K.length-1:n.idx;
+  const segs=[];res.steps.forEach((st,k)=>{const nx=res.steps[k+1];if(!nx)return;const dep=st.charge?st.charge.to:st.arrive,i0=idxOf(st.node),i1=idxOf(nx.node),e0=E[i0],e1=E[i1]||e0+1e-9,arr=nx.arrive,pts=[];
+   const step=Math.max(1,Math.floor((i1-i0)/120));for(let i=i0;i<=i1;i+=step)pts.push([K[i],dep-(E[i]-e0)/(e1-e0)*(dep-arr)]);pts.push([K[i1],arr]);segs.push({pts:pts,from:st,to:nx});});
+  const draw=()=>{const W=fig.clientWidth,H=fig.clientHeight,pl=30,pr=8,pt=14,pb=22,x=v=>pl+v/total*(W-pl-pr),y=v=>pt+(100-v)/100*(H-pt-pb);
+   let d='',area='';segs.forEach((g,gi)=>{g.pts.forEach((p,pi)=>{d+=(gi===0&&pi===0?'M':'L')+x(p[0]).toFixed(1)+' '+y(p[1]).toFixed(1);});});
+   area=d+'L'+x(total).toFixed(1)+' '+y(0)+'L'+x(0)+' '+y(0)+'Z';
+   let o='';[0,50,100].forEach(v=>{o+=`<line class="grid" x1="${pl}" x2="${W-pr}" y1="${y(v)}" y2="${y(v)}"/><text x="${pl-6}" y="${y(v)+4}" text-anchor="end">${v}%</text>`;});
+   o+=`<line class="limit" x1="${pl}" x2="${W-pr}" y1="${y(s.minArr)}" y2="${y(s.minArr)}"/>`;
+   o+=`<path class="soc-area" d="${area}"/><path class="soc-line" d="${d}"/>`;
+   let k=0;res.steps.forEach(st=>{if(st.node.type||!st.charge)return;k++;const X=x(st.node.km),col=provider(st.node).color;
+    o+=`<line x1="${X}" x2="${X}" y1="${y(st.arrive)}" y2="${y(st.charge.to)}" stroke="${col}" stroke-width="4" stroke-linecap="round"/><circle cx="${X}" cy="${y(st.charge.to)-12}" r="10" fill="${col}"/><text class="stopn" x="${X}" y="${y(st.charge.to)-7.5}" text-anchor="middle">${k}</text>`;});
+   o+=`<text x="${pl}" y="${H-4}">0 km</text><text x="${W-pr}" y="${H-4}" text-anchor="end">${Math.round(total)} km</text>`;
+   svg.innerHTML=o;const ln=svg.querySelector('.soc-line'),len=Math.ceil(ln.getTotalLength?ln.getTotalLength():0);if(len&&!draw.done){ln.style.setProperty('--len',len);ln.classList.add('anim');draw.done=true;}};
+  if(chartRO)chartRO.disconnect();chartRO=new ResizeObserver(draw);chartRO.observe(fig);}
+
+ function render(res,a,b,s,prof){$('out').hidden=false;void $('out').offsetWidth;$('out').classList.add('reveal');
   const stops=res.steps.filter(x=>!x.node.type).map(x=>x.node);
   let cost=0,kwh=0;res.steps.forEach(st=>{if(st.charge){const c=stopCost(st.node,st.charge,s);st.cost=c;cost+=c.eur;kwh+=c.kwh;}});
-  $('sum').innerHTML=[[hm(res.total),'Total trip'],[hm(res.charge),'Charging + stops'],[stops.length,'Charge stops'],[eur(cost),'Charging cost · '+Math.round(kwh)+' kWh (est.)'],[Math.round(res.arrive)+'%','At destination']].map(x=>`<div><b>${esc(x[0])}</b><span>${x[1]}</span></div>`).join('');
+  $('ttl').innerHTML=hmBig(res.total);
+  $('arr').innerHTML=`<b>${Math.round(res.arrive)}%</b>at ${esc(b.name.split(',')[0])}`;
+  const facts=[[Math.round(res.km)+' km','to drive'],[stops.length?stops.length+(stops.length>1?' stops':' stop'):'No stops','charging'],[hm(res.charge),'stopped'],[eur(cost),'for about '+Math.round(kwh)+' kWh']];
+  $('sum').innerHTML=facts.map(f=>`<li><b>${esc(f[0])}</b> ${esc(f[1])}</li>`).join('');
   $('gm').href=gmLink(a,b,stops);
-  let k=0;$('tl').innerHTML=res.steps.map(st=>{const n=st.node;let head,body='';
-   if(n.type==='start'){head=`<span class="pin e dot">A</span><h2>${esc(a.name)}</h2><p>Leave with ${Math.round(st.arrive)}%</p>${bar(st.arrive)}`;}
-   else if(n.type==='end'){head=`<span class="pin e dot">B</span><h2>${esc(b.name)}</h2><p>Arrive with ${Math.round(st.arrive)}%</p>${bar(st.arrive)}`;}
-   else{k++;const pv=provider(n);head=`<span class="pin dot" style="background:${pv.color}">${k}</span><h2>${esc(n.name)}</h2><p>${provHTML(pv)}${esc(n.op||'')} · ${n.kw?Math.round(n.kw)+' kW':'power unknown'}${n.off>0.3?' · '+n.off.toFixed(1)+' km off route':''}</p><p>Arrive ${Math.round(st.arrive)}% → <span class="chg">charge to ${Math.round(st.charge.to)}% · ${Math.round(st.charge.min)} min · ≈ ${eur(st.cost.eur)} (${st.cost.fast?'fast':'slow'} price)</span></p>${bar(st.arrive)}<a class="small" target="_blank" rel="noopener" href="https://www.google.com/maps/dir/?api=1&destination=${n.lat},${n.lng}">Navigate here</a>`;}
-   if(st.legKm)body=`<p class="leg">↓ ${Math.round(st.legKm)} km · ${hm(st.legT)} driving</p>`;
-   return `<li>${head}${body}</li>`;}).join('');
-  $('ocmNote').textContent=$('ocm').value.trim()?' and Open Charge Map':'';}
+  chart(res,prof,s);
+  let k=0;$('tl').innerHTML=res.steps.map(st=>{const n=st.node;let head,leg='';
+   if(n.type==='start')head=`<span class="pin e dot">A</span><h4>${esc(a.name)}</h4><p>Leave with ${Math.round(st.arrive)}%</p>`;
+   else if(n.type==='end')head=`<span class="pin e dot">B</span><h4>${esc(b.name)}</h4><p>Arrive with ${Math.round(st.arrive)}%</p>`;
+   else{k++;const pv=provider(n);head=`<span class="pin dot" style="background:${pv.color}">${k}</span><h4>${esc(n.name)}</h4><p>${provHTML(pv)}${esc(n.op||pv.label)}, ${n.unknownKW?'power unknown':Math.round(n.kw)+' kW'}${n.off>0.3?', '+n.off.toFixed(1)+' km off the route':''}</p>`+
+    `<p class="chg">Arrive ${Math.round(st.arrive)}%, charge to <b>${Math.round(st.charge.to)}%</b> in ${Math.round(st.charge.min)} min, about ${eur(st.cost.eur)} at the ${st.cost.fast?'fast':'slow'} price</p>`+
+    `<a target="_blank" rel="noopener" href="https://www.google.com/maps/dir/?api=1&destination=${n.lat},${n.lng}">Navigate to this stop</a>`;}
+   if(st.legKm)leg=`<span class="leg">${Math.round(st.legKm)} km, ${hm(st.legT)} driving</span>`;
+   return `<li>${head}${leg}</li>`;}).join('');
+  $('ocmNote').textContent=$('ocm').value.trim()?' and Open Charge Map':'';
+  if(!wide.matches)setTimeout(()=>$('out').scrollIntoView({behavior:matchMedia('(prefers-reduced-motion:reduce)').matches?'auto':'smooth',block:'start'}),120);}
 
- $('f').addEventListener('submit',async ev=>{ev.preventDefault();const go=$('go');go.disabled=true;$('out').hidden=true;
+ $('f').addEventListener('submit',async ev=>{ev.preventDefault();
+  for(const id of ['from','to'])if(!$(id).value.trim()){say(id==='from'?'Enter where you start.':'Enter where you\'re going.',true);$(id).focus();return;}
+  $('empty').hidden=true;const go=$('go');go.disabled=true;go.textContent='Planning…';$('out').hidden=true;$('out').classList.remove('reveal');
   try{const s=settings();
-   say('Finding places…');const [a,b]=await Promise.all([geocode($('from').value,'a start'),geocode($('to').value,'a destination')]);
-   say('Calculating road route…');const rt=await route(a,b);
-   say('Looking for '+($('nets').value.trim()||'all')+' chargers along the route…');
+   say('Finding places…',false,true);const [a,b]=await Promise.all([geocode($('from').value,'a start'),geocode($('to').value,'a destination')]);
+   say('Calculating road route…',false,true);const rt=await route(a,b);
+   say('Looking for '+($('nets').value.trim()||'all')+' chargers along the route…',false,true);
    const [osm,ocm]=await Promise.all([chargerList(rt,s),ocmChargers(rt,s).catch(()=>[])]);
    let list=dedupe(osm.concat(ocm)).map(c=>Object.assign(c,{kw:c.kw||50,unknownKW:!c.kw})).filter(c=>c.kw>=s.minKW);
    const prof=Planner.profile(rt,s),chs=Planner.attach(list,rt,prof,s);
-   say('Planning stops…');const res=Planner.plan(prof,chs,num('soc'),s);
+   say('Planning stops…',false,true);const res=Planner.plan(prof,chs,num('soc'),s);
    draw(rt,chs,res,a,b);
-   if(!res.ok){say(`No plan possible with these settings. ${chs.length} matching chargers on the route; biggest gap is ${Math.round(res.gap)} km`+(res.ga&&res.ga.name?` after ${res.ga.name}`:'')+'. Try more networks, a wider detour or a lower min power.',true);return;}
-   render(res,a,b,s);say(`${Math.round(res.km)} km · ${chs.length} matching chargers on the route · ${dataNote}`);
+   if(!res.ok){say(`No plan works with these settings. There are ${chs.length} matching chargers on the route, and the biggest gap is ${Math.round(res.gap)} km`+(res.ga&&res.ga.name?` after ${res.ga.name}`:'')+'. Try more networks, a wider detour or a lower min power.',true);return;}
+   render(res,a,b,s,prof);say(`${chs.length} matching chargers on the route, ${dataNote}.`);
   }catch(e){say(e.message==='Failed to fetch'?'A map service did not respond. Check your connection and try again.':e.message,true);}
-  finally{go.disabled=false;}});
+  finally{go.disabled=false;go.textContent='Plan trip';}});
 }
 </script>
+<script>if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});</script>
 </body>
 </html>
