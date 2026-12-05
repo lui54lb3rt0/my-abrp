@@ -388,13 +388,26 @@ if(typeof module!=='undefined')module.exports=Planner;
 
  function dedupe(list){const out=[];list.forEach(c=>{const o=out.find(x=>Planner.hav([x.lat,x.lng],[c.lat,c.lng])<0.08);if(!o)out.push(c);else if((c.kw||0)>(o.kw||0)){o.kw=c.kw;o.ccs=o.ccs||c.ccs;}});return out;}
 
+ // Read entity states over Home Assistant's WebSocket API. Browsers apply no CORS preflight to WebSockets,
+ // so this works even when a proxy breaks the REST preflight.
+ function haStates(u,tok,ids){return new Promise((res,rej)=>{let ws;try{ws=new WebSocket(u.replace(/^http/i,'ws')+'/api/websocket');}catch(x){return rej(new Error('Failed to fetch'));}
+  let done=false;const end=(f,v)=>{if(done)return;done=true;clearTimeout(t);try{ws.close();}catch(x){}f(v);};
+  const t=setTimeout(()=>end(rej,new Error('Failed to fetch')),12000);
+  ws.onmessage=ev=>{let m;try{m=JSON.parse(ev.data);}catch(x){return;}
+   if(m.type==='auth_required')ws.send(JSON.stringify({type:'auth',access_token:tok}));
+   else if(m.type==='auth_invalid')end(rej,new Error('401 token refused'));
+   else if(m.type==='auth_ok')ws.send(JSON.stringify({id:1,type:'get_states'}));
+   else if(m.id===1&&m.type==='result'){if(!m.success)return end(rej,new Error('Home Assistant refused the request: '+((m.error&&m.error.message)||'unknown error')));
+    const out={};m.result.forEach(s=>{if(ids.includes(s.entity_id))out[s.entity_id]=s;});end(res,out);}};
+  ws.onerror=()=>end(rej,new Error('Failed to fetch'));ws.onclose=()=>end(rej,new Error('Failed to fetch'));});}
  async function readHA(){const u=$('haurl').value.trim().replace(/\/$/,''),tok=$('hatok').value.trim(),e=$('haSoc').value.trim();
   if(!u||!tok||!e){sheet.showModal();throw new Error('Fill in the Home Assistant address, token and battery entity in Settings');}
-  const h={headers:{Authorization:'Bearer '+tok}};const st=await getJSON(u+'/api/states/'+encodeURIComponent(e),h);
+  const le=$('haLoc').value.trim(),all=await haStates(u,tok,[e,le].filter(Boolean)),st=all[e];
+  if(!st)throw new Error('404 entity not found');
   const v=Math.round(parseFloat(st.state));if(!isFinite(v))throw new Error('Battery entity state is "'+st.state+'"');
   $('soc').value=v;showSoc();store.set('soc',v);let msg='Battery '+v+'% read from the car';
   const age=(Date.now()-Date.parse(st.last_updated||st.last_changed||''))/6e4;if(isFinite(age)){const txt=age<2?'updated just now':age<90?'updated '+Math.round(age)+' min ago':'updated '+Math.round(age/60)+' h ago';$('socage').textContent=txt+(age>60?'. Check the car shows the same.':'');}
-  const le=$('haLoc').value.trim();if(le){const t=await getJSON(u+'/api/states/'+encodeURIComponent(le),h);const at=t.attributes||{};if(isFinite(at.latitude)){$('from').value=at.latitude.toFixed(5)+','+at.longitude.toFixed(5);store.set('from',$('from').value);msg+=', start set to car location';}}
+  if(le&&all[le]){const at=all[le].attributes||{};if(isFinite(at.latitude)){$('from').value=at.latitude.toFixed(5)+','+at.longitude.toFixed(5);store.set('from',$('from').value);msg+=', start set to car location';}}
   return msg;}
  $('hasoc').addEventListener('click',async()=>{$('hasoc').disabled=true;try{say(await readHA());}catch(e){say(await haError(e),true);}$('hasoc').disabled=false;});
  // work out why Home Assistant failed: unreachable, blocked by CORS, bad token or bad entity
@@ -404,7 +417,7 @@ if(typeof module!=='undefined')module.exports=Planner;
   if(m!=='Failed to fetch')return m;
   if(!/^https:\/\//.test(u))return 'The Home Assistant URL must start with https:// (an http or local address is blocked by the browser).';
   try{await fetch(u+'/manifest.json',{mode:'no-cors',cache:'no-store'});}catch(x){return 'No answer from '+u+'. Check the address in settings, and try on mobile data (your router may not loop your own address back from Wi-Fi).';}
-  return 'Home Assistant answered but blocked this page (CORS). In configuration.yaml, under the same http: section, the line must be exactly "- '+location.origin+'" (no slash at the end), then do a full restart.';}
+  return 'Home Assistant answered, but its live connection (WebSocket) was refused. In Nginx Proxy Manager, turn on Websockets Support for the Home Assistant host.';}
  $('here').addEventListener('click',()=>{if(!navigator.geolocation)return say('Location not available',true);say('Getting your location…',false,true);navigator.geolocation.getCurrentPosition(p=>{$('from').value=p.coords.latitude.toFixed(5)+','+p.coords.longitude.toFixed(5);store.set('from',$('from').value);say('Start set to your location');},()=>say('Location permission refused',true));});
 
  const PCOL=['#0e9f8e','#d6302f','#7a3fe0','#e8890c','#1d5cff','#c2307a'];
