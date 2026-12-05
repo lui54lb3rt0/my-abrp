@@ -403,7 +403,7 @@ if(typeof module!=='undefined')module.exports=Planner;
   if(/^404 |\(404\)/.test(m))return 'Entity not found (404). Check the entity id, e.g. sensor.garage_volkswagen_id_3_battery_level.';
   if(m!=='Failed to fetch')return m;
   if(!/^https:\/\//.test(u))return 'The Home Assistant URL must start with https:// (an http or local address is blocked by the browser).';
-  try{await fetch(u+'/api/',{mode:'no-cors',cache:'no-store'});}catch(x){return 'No answer from '+u+'. Check the address in settings, and try on mobile data (your router may not loop your own address back from Wi-Fi).';}
+  try{await fetch(u+'/manifest.json',{mode:'no-cors',cache:'no-store'});}catch(x){return 'No answer from '+u+'. Check the address in settings, and try on mobile data (your router may not loop your own address back from Wi-Fi).';}
   return 'Home Assistant answered but blocked this page (CORS). In configuration.yaml, under the same http: section, the line must be exactly "- '+location.origin+'" (no slash at the end), then do a full restart.';}
  $('here').addEventListener('click',()=>{if(!navigator.geolocation)return say('Location not available',true);say('Getting your location…',false,true);navigator.geolocation.getCurrentPosition(p=>{$('from').value=p.coords.latitude.toFixed(5)+','+p.coords.longitude.toFixed(5);store.set('from',$('from').value);say('Start set to your location');},()=>say('Location permission refused',true));});
 
